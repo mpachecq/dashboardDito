@@ -66,13 +66,16 @@ const PHASE_LABELS: Record<PhaseKey, string> = {
   encendido: 'Encendido'
 }
 
-const MONTHS = ['Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
-// Meses cubiertos por el timeline (índice de mes JS): Junio(5) .. Diciembre(11)
-const FIRST_MONTH = 5
+// Meses cubiertos por el timeline: Septiembre 2026 .. Abril 2027.
+const MONTHS = ['Septiembre', 'Octubre', 'Noviembre', 'Diciembre', 'Enero', 'Febrero', 'Marzo', 'Abril']
+// Año de cada mes, para el encabezado (2026 -> 2027).
+const MONTH_YEARS = [2026, 2026, 2026, 2026, 2027, 2027, 2027, 2027]
+// Primer mes del timeline (índice JS, relativo a CURRENT_YEAR): Septiembre(8)
+const FIRST_MONTH = 8
 const MONTH_COUNT = MONTHS.length
-// Mes al que se desplaza el timeline por defecto al cargar (índice JS): Septiembre.
-// Se mantiene junio-agosto por si hay fechas tempranas, pero la vista inicia aquí.
-const DEFAULT_SCROLL_MONTH = 8
+// Mes al que se desplaza el timeline por defecto al cargar (índice JS): Noviembre.
+// Septiembre-Octubre siguen accesibles al scrollear a la izquierda.
+const DEFAULT_SCROLL_MONTH = 10
 
 const HEADER_ALIASES: Record<string, string[]> = {
   id: ['proyecto', 'id', 'codigo', 'código', 'project id', 'project'],
@@ -137,7 +140,18 @@ function findColumn(headers: string[], aliases: string[]) {
 // - "dd-mm"
 // - Nombres de mes ("Julio", "Agosto") -> día 1 de ese mes
 // Devuelve null para "TBD", vacío o no reconocible.
+// Las fechas sin año (o que Excel completó con 2026) de enero a mayo pertenecen
+// al ciclo siguiente: el roadmap arranca en septiembre de CURRENT_YEAR.
+function fixYear(d: Date | null): Date | null {
+  if (d && d.getFullYear() === CURRENT_YEAR && d.getMonth() <= 4) {
+    return new Date(CURRENT_YEAR + 1, d.getMonth(), d.getDate())
+  }
+  return d
+}
 function parseSingleDate(value: unknown): Date | null {
+  return fixYear(parseSingleDateRaw(value))
+}
+function parseSingleDateRaw(value: unknown): Date | null {
   if (value instanceof Date && !isNaN(value.getTime())) {
     // Excel con cellDates puede introducir desfase de zona horaria; normalizamos
     // usando componentes UTC para quedarnos con el día calendario correcto.
@@ -410,7 +424,7 @@ function sampleProjects(): Project[] {
   ]
 }
 
-// Posición horizontal 0..1 dentro del timeline (Junio..Diciembre) para una fecha.
+// Posición horizontal 0..1 dentro del timeline (Septiembre..Abril) para una fecha.
 function timelinePosition(date: Date): number {
   const monthsFromStart = (date.getFullYear() - CURRENT_YEAR) * 12 + (date.getMonth() - FIRST_MONTH)
   const dayFraction = (date.getDate() - 1) / 31
@@ -555,7 +569,7 @@ function App() {
   }
 
   // Posición de la fecha de hoy dentro del timeline (0..1). Solo se muestra la
-  // línea "hoy" si la fecha actual cae dentro del rango visible (Jun–Dic 2026).
+  // línea "hoy" si la fecha actual cae dentro del rango visible (Sep 2026–Abr 2027).
   const today = new Date()
   const todayRaw = (today.getFullYear() - CURRENT_YEAR) * 12 + (today.getMonth() - FIRST_MONTH) + (today.getDate() - 1) / 31
   const todayInRange = todayRaw >= 0 && todayRaw <= MONTH_COUNT
@@ -713,10 +727,10 @@ function App() {
     const el = scrollRef.current
     if (!el) return
     // Lleva el inicio de Septiembre justo tras la columna Proyecto (sticky).
-    // scrollLeft = ancho(Aplicación) + mesesDesdeJunio * anchoMes
+    // scrollLeft = ancho(Aplicación) + mesesDesdeInicio * anchoMes
     const styles = getComputedStyle(el.querySelector('.roadmap-inner') as HTMLElement)
     const left2 = parseFloat(styles.getPropertyValue('--left2')) || 0
-    const monthOffset = DEFAULT_SCROLL_MONTH - FIRST_MONTH // 3 meses desde junio
+    const monthOffset = DEFAULT_SCROLL_MONTH - FIRST_MONTH // meses desde el inicio del timeline
     const left = left2 + monthOffset * monthWidth
     el.scrollTo({ left, behavior: 'auto' })
   }, [monthWidth, fileName])
@@ -885,11 +899,11 @@ function App() {
         </section>
       )}
 
-      <main className="roadmap-card" style={{ '--month-w': `${monthWidth}px` } as React.CSSProperties}>
+      <main className="roadmap-card" style={{ '--month-w': `${monthWidth}px`, '--months': MONTH_COUNT } as React.CSSProperties}>
         <div className="roadmap-scroll" ref={scrollRef}>
           <div className="roadmap-inner">
             <div className="grid header-row">
-              <div>Proyecto</div><div>Aplicación</div><div className="timeline-head"><div className="year">2026</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
+              <div>Proyecto</div><div>Aplicación</div><div className="timeline-head"><div className="year" style={{ gridTemplateColumns: `repeat(${MONTH_COUNT}, 1fr)` }}>{[...new Set(MONTH_YEARS)].map(y => <span key={y} style={{ gridColumn: `span ${MONTH_YEARS.filter(v => v === y).length}` }}>{y}</span>)}</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
               <div>Estado</div><div>Estado Jira</div><div>Responsable</div><div>Componentes</div>
             </div>
 
@@ -1102,7 +1116,7 @@ function RoadmapRow({ p, statusIcon, onComment }: { p: Project, statusIcon:strin
 
   // Modificadores visuales de fila: cancelado se atenúa a gris; por aprobar se
   // atenúa parcialmente para señalar que no puede avanzar.
-  const rowMod = p.status === 'cancelado' ? ' row-cancelado'
+  const rowMod = (p.status === 'cancelado' || normalize(p.statusJira) === 'idea') ? ' row-cancelado'
     : p.status === 'por-aprobar' ? ' row-por-aprobar' : ''
 
   return <div className={`grid data-row${rowMod}`}>
