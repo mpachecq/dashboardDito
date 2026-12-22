@@ -977,6 +977,11 @@ function formatJiraDate(value: string) {
   return formatDateFull(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
 }
 
+// Estados de Jira que se resaltan con color de alerta.
+const ALERT_JIRA_STATUSES = ['evaluacion ti', 'refinamiento']
+function isAlertStatus(st: string) {
+  return ALERT_JIRA_STATUSES.includes(normalize(st))
+}
 // Rango de fechas de Jira "dd/mm/aaaa – dd/mm/aaaa" (o solo la que exista).
 function formatJiraRange(start?: string, end?: string) {
   const a = formatJiraDate(start ?? '')
@@ -1064,7 +1069,7 @@ function ComparisonView({ projects, fileName, updatedAt }: {
             <button
               key={st}
               type="button"
-              className={`cmp-chip${selected.includes(st) ? ' active' : ''}`}
+              className={`cmp-chip${selected.includes(st) ? ' active' : ''}${isAlertStatus(st) ? ' alert' : ''}`}
               aria-pressed={selected.includes(st)}
               onClick={() => toggleStatus(st)}
             >
@@ -1099,7 +1104,11 @@ function ComparisonView({ projects, fileName, updatedAt }: {
                   </div>
                   <span className="cmp-name">{p.jira?.summary || p.name}</span>
                 </td>
-                <td>{p.statusJira || '—'}</td>
+                <td>
+                  {p.statusJira
+                    ? <span className={`jira-st${isAlertStatus(p.statusJira) ? ' alert' : ''}`}>{p.statusJira}</span>
+                    : '—'}
+                </td>
                 <td>{formatJiraRange(p.jira?.refStart, p.jira?.refEnd)}</td>
                 <td>{formatJiraRange(p.jira?.devStart, p.jira?.devEnd)}</td>
                 <td>{formatJiraRange(p.jira?.certStart, p.jira?.certEnd)}</td>
