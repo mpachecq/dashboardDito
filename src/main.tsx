@@ -35,6 +35,14 @@ type Phase = {
   isRange: boolean
 }
 
+// Datos de Jira de un proyecto (fechas como texto crudo "aaaa-mm-dd").
+type JiraDetail = {
+  summary: string
+  refStart: string; refEnd: string
+  devStart: string; devEnd: string
+  certStart: string; certEnd: string
+  pap: string
+}
 type Project = {
   key: string
   id: string        // código del proyecto padre (primera línea de la celda Proyecto)
@@ -45,6 +53,7 @@ type Project = {
   statusLabel: string
   statusJira: string
   papJira: string   // fecha de PaP declarada en Jira (customfield_15056), texto crudo
+  jira: JiraDetail | null  // datos extra traídos de Jira (nombre y fechas por fase)
   stage: string
   responsible: string
   devTeam: string
@@ -357,6 +366,7 @@ function excelToProjects(rows: RawRow[]): Project[] {
         statusLabel: statusRaw || STATUS_LABELS[status],
         statusJira: optionalText(row, cols.statusJira),
         papJira: '',
+        jira: null,
         stage: statusRaw || STATUS_LABELS[status],
         responsible: text(row, cols.responsible, '—'),
         devTeam: optionalText(row, cols.devTeam),
@@ -407,7 +417,7 @@ function sampleProjects(): Project[] {
     const dates = phases.flatMap(ph => [ph.start, ph.end]).sort((a, b) => a.getTime() - b.getTime())
     return {
       key: id, id, childId: '', name, application, status, statusLabel: STATUS_LABELS[status],
-      statusJira: '', papJira: '', stage: STATUS_LABELS[status], responsible, devTeam, components: '—', direction,
+      statusJira: '', papJira: '', jira: null, stage: STATUS_LABELS[status], responsible, devTeam, components: '—', direction,
       comment: id === 'PROI-392' ? 'Dependencia con OCP, servicio Document' : '',
       start: dates[0] ?? null, end: dates[dates.length - 1] ?? null,
       pap: pap ? d(pap.split('|')[0]) : null, rollbacks: [], phases
@@ -655,6 +665,7 @@ function App() {
 
       const statuses: Record<string, string> = data.statuses ?? {}
       const papDates: Record<string, string> = data.papDates ?? {}
+      const details: Record<string, JiraDetail> = data.details ?? {}
       // Índices normalizados: clave de Jira normalizada -> estado / fecha de PaP.
       // Así el cruce con los códigos del Excel no falla por espacios o mayúsculas.
       const statusByKey = new Map<string, string>()
@@ -662,6 +673,8 @@ function App() {
       const papByKey = new Map<string, string>()
       for (const [k, v] of Object.entries(papDates)) papByKey.set(jiraKey(k), v)
 
+      const detailByKey = new Map<string, JiraDetail>()
+      for (const [k, v] of Object.entries(details)) detailByKey.set(jiraKey(k), v)
       // Actualiza "Estado Jira" (statusJira) y "PaP Jira" (papJira) de cada proyecto.
       // Regla: si la fila tiene código hijo, se usa SIEMPRE el del hijo (si Jira no
       // lo devuelve, queda vacío; NO se cae al padre). Si no hay hijo, se usa el
@@ -673,9 +686,10 @@ function App() {
         const key = jiraKey(p.childId || p.id)  // el hijo manda cuando existe
         const statusJira = statusByKey.get(key) ?? ''
         const papJira = papByKey.get(key) ?? ''
-        if (statusJira !== p.statusJira || papJira !== p.papJira) {
+        const jira = detailByKey.get(key) ?? null
+        if (statusJira !== p.statusJira || papJira !== p.papJira || JSON.stringify(jira) !== JSON.stringify(p.jira)) {
           updated++
-          return { ...p, statusJira, papJira }
+          return { ...p, statusJira, papJira, jira }
         }
         return p
       })
@@ -963,6 +977,13 @@ function formatJiraDate(value: string) {
   return formatDateFull(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
 }
 
+// Rango de fechas de Jira "dd/mm/aaaa – dd/mm/aaaa" (o solo la que exista).
+function formatJiraRange(start?: string, end?: string) {
+  const a = formatJiraDate(start ?? '')
+  const b = formatJiraDate(end ?? '')
+  if (a && b) return `${a} – ${b}`
+  return a || b || '—'
+}
 // Vista aparte: compara lo que dice el Excel contra lo que declara Jira.
 // Usa los mismos proyectos que el roadmap; los datos de Jira se llenan con el
 // botón "Sincronizar con Jira" del encabezado.
@@ -1012,7 +1033,7 @@ function ComparisonView({ projects, fileName, updatedAt }: {
 
       {!synced && (
         <div className="cmp-hint">
-          Aún no hay datos de Jira. Presiona <strong>Sincronizar con Jira</strong> para traer el estado y la fecha de PaP.
+          Aún no hay datos de Jira. Presiona <strong>Sincronizar con Jira</strong> para traer nombre, estado y fechas.
         </div>
       )}
 
@@ -1021,14 +1042,14 @@ function ComparisonView({ projects, fileName, updatedAt }: {
           <thead>
             <tr>
               <th rowSpan={2} className="cmp-proj">Proyecto</th>
-              <th colSpan={2} className="cmp-group cmp-group-excel">Excel</th>
-              <th colSpan={2} className="cmp-group cmp-group-jira">Jira</th>
+              <th colSpan={5} className="cmp-group cmp-group-jira">Jira</th>
               <th rowSpan={2}>Responsable</th>
             </tr>
             <tr>
-              <th className="cmp-sub-excel">Estado</th>
-              <th className="cmp-sub-excel">Fecha PaP</th>
               <th className="cmp-sub-jira">Estado</th>
+              <th className="cmp-sub-jira">Refinamiento</th>
+              <th className="cmp-sub-jira">Desarrollo</th>
+              <th className="cmp-sub-jira">Certificación</th>
               <th className="cmp-sub-jira">Fecha PaP</th>
             </tr>
           </thead>
@@ -1040,18 +1061,17 @@ function ComparisonView({ projects, fileName, updatedAt }: {
                     <b>{p.id}</b>
                     {p.childId && <b className="child-id">{p.childId}</b>}
                   </div>
-                  <span className="cmp-name">{p.name}</span>
+                  <span className="cmp-name">{p.jira?.summary || p.name}</span>
                 </td>
-                <td>
-                  <span className={`st-pill chip-${p.status}`}><i />{p.statusLabel}</span>
-                </td>
-                <td>{formatDateFull(p.pap) || '—'}</td>
                 <td>{p.statusJira || '—'}</td>
+                <td>{formatJiraRange(p.jira?.refStart, p.jira?.refEnd)}</td>
+                <td>{formatJiraRange(p.jira?.devStart, p.jira?.devEnd)}</td>
+                <td>{formatJiraRange(p.jira?.certStart, p.jira?.certEnd)}</td>
                 <td>{formatJiraDate(p.papJira) || '—'}</td>
                 <td>{p.responsible}</td>
               </tr>
             )) : (
-              <tr><td colSpan={6} className="empty">No hay proyectos que coincidan con la búsqueda.</td></tr>
+              <tr><td colSpan={7} className="empty">No hay proyectos que coincidan con la búsqueda.</td></tr>
             )}
           </tbody>
         </table>

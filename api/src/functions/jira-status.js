@@ -18,6 +18,16 @@ const MAX_KEYS = 200 // límite de seguridad por petición
 
 // Campo personalizado de Jira con la fecha de PaP declarada en el issue.
 const PAP_FIELD = 'customfield_15056'
+// Campos de Jira que se traen en la sincronización (nombre interno -> id en Jira).
+const FIELD_MAP = {
+  refStart: 'customfield_18592', // inicio de refinamiento
+  refEnd: 'customfield_18593',   // fin de refinamiento
+  devStart: 'customfield_10348', // inicio de desarrollo
+  devEnd: 'customfield_10349',   // fin de desarrollo
+  certStart: 'customfield_10354', // inicio de certificación
+  certEnd: 'customfield_10355',   // fin de certificación
+  pap: PAP_FIELD                 // fecha de PaP
+}
 
 // Convierte el valor de un campo de Jira a texto simple. Un campo de fecha llega
 // como "2026-10-15" (o con hora); si fuera un objeto (select, usuario...) se toma
@@ -82,6 +92,7 @@ app.http('jira-status', {
 
     try {
       const statuses = {}
+      const details = {}        // key -> { summary, refStart, ..., pap }
       const papDates = {}       // key -> fecha de PaP declarada en Jira (customfield_15056)
       const warnings = []       // warningMessages que devuelva Jira (keys ignorados, etc.)
       let totalIssues = 0       // cuántos issues trajo Jira en total (para debug)
@@ -89,7 +100,7 @@ app.http('jira-status', {
       // páginas (para tu volumen basta una, pero así escala sin tocar nada).
       let nextPageToken // undefined en la primera página
       do {
-        const body = { jql, fields: ['status', PAP_FIELD], maxResults: MAX_KEYS }
+        const body = { jql, fields: ['status', 'summary', ...Object.values(FIELD_MAP)], maxResults: MAX_KEYS }
         if (nextPageToken) body.nextPageToken = nextPageToken
 
         const res = await fetch(searchUrl, {
@@ -119,6 +130,9 @@ app.http('jira-status', {
           totalIssues++
           statuses[issue.key] = issue.fields?.status?.name ?? ''
           papDates[issue.key] = fieldToText(issue.fields?.[PAP_FIELD])
+          const d = { summary: fieldToText(issue.fields?.summary) }
+          for (const [name, id] of Object.entries(FIELD_MAP)) d[name] = fieldToText(issue.fields?.[id])
+          details[issue.key] = d
         }
         nextPageToken = data.nextPageToken
       } while (nextPageToken)
@@ -126,7 +140,7 @@ app.http('jira-status', {
       // Qué keys pedidos no volvieron (no existen o sin permiso de lectura).
       const notFound = keys.filter(k => !(k in statuses))
 
-      const payload = { statuses, papDates, notFound }
+      const payload = { statuses, papDates, details, notFound }
       if (invalid.length) payload.invalid = invalid
       if (warnings.length) payload.warnings = warnings
       // Modo diagnóstico: info extra para entender por qué no vuelven estados.

@@ -274,7 +274,7 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 .cmp-bar{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-bottom:14px}
 .cmp-hint{background:#fff8e6;border:1px solid #f1d58a;color:#7a5600;padding:10px 13px;border-radius:7px;margin-bottom:12px;font-size:13px}
 .cmp-card{border:1px solid #d2dce9;border-radius:3px;box-shadow:0 1px 3px #173b7810;overflow-x:auto}
-.cmp-table{width:100%;border-collapse:collapse;font-size:13px;min-width:860px}
+.cmp-table{width:100%;border-collapse:collapse;font-size:13px;min-width:1100px}
 .cmp-table th{background:#123675;color:#fff;font-weight:700;font-size:13px;padding:10px 12px;border-right:1px solid #6f86ad;text-align:center}
 .cmp-table th:last-child{border-right:0}
 .cmp-table th.cmp-proj,.cmp-table td.cmp-proj{text-align:left}
@@ -293,3 +293,5 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 /* Píldora de estado (usa --sc de los .chip-<estado> existentes). */
 .st-pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#3a4a63;background:#f3f6fa;border-radius:20px;padding:4px 11px}
 .st-pill i{width:9px;height:9px;border-radius:50%;background:var(--sc,#173b78);flex:none}
+
+.cmp-table td.cmp-jname{text-align:left;min-width:240px}
