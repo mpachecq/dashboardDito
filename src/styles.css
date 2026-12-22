@@ -295,3 +295,10 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 .st-pill i{width:9px;height:9px;border-radius:50%;background:var(--sc,#173b78);flex:none}
 
 .cmp-table td.cmp-jname{text-align:left;min-width:240px}
+.cmp-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.cmp-filters-label{font-size:13px;font-weight:700;color:#123675;margin-right:2px}
+.cmp-chip{border:1px solid #b9c7dc;background:#fff;color:#2a3b57;border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.cmp-chip em{font-style:normal;font-size:11px;font-weight:700;background:#e6edf8;color:#123675;border-radius:999px;padding:1px 7px;margin-left:4px}
+.cmp-chip:hover{border-color:#0052cc}
+.cmp-chip.active{background:#0052cc;border-color:#0052cc;color:#fff}
+.cmp-chip.active em{background:#ffffff30;color:#fff}

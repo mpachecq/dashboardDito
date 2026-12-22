@@ -788,7 +788,7 @@ function App() {
           className={`tab${tab === 'comparacion' ? ' active' : ''}`}
           onClick={() => setTab('comparacion')}
         >
-          Excel vs Jira
+          Seguimiento Jira
         </button>
       </nav>
 
@@ -993,13 +993,26 @@ function ComparisonView({ projects, fileName, updatedAt }: {
   updatedAt: Date | null
 }) {
   const [query, setQuery] = useState('')
-
+  // Estados de Jira seleccionados como filtro (vacío = todos).
+  const [selected, setSelected] = useState<string[]>([])
+  // Estados distintos que trajo Jira, con su cantidad de proyectos.
+  const statusOptions = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of projects) {
+      if (p.statusJira) counts.set(p.statusJira, (counts.get(p.statusJira) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'))
+  }, [projects])
+  function toggleStatus(st: string) {
+    setSelected(cur => cur.includes(st) ? cur.filter(x => x !== st) : [...cur, st])
+  }
   const rows = useMemo(() => {
     const q = normalize(query.trim())
-    return q
-      ? projects.filter(p => normalize(`${p.id} ${p.childId} ${p.name}`).includes(q))
-      : projects
-  }, [projects, query])
+    return projects.filter(p =>
+      (!q || normalize(`${p.id} ${p.childId} ${p.jira?.summary ?? ''} ${p.name}`).includes(q)) &&
+      (selected.length === 0 || selected.includes(p.statusJira))
+    )
+  }, [projects, query, selected])
 
   // Si ningún proyecto tiene fecha de PaP de Jira todavía, falta sincronizar.
   const synced = projects.some(p => p.papJira)
@@ -1037,6 +1050,29 @@ function ComparisonView({ projects, fileName, updatedAt }: {
         </div>
       )}
 
+      {statusOptions.length > 0 && (
+        <div className="cmp-filters" role="group" aria-label="Filtrar por estado de Jira">
+          <span className="cmp-filters-label">Estado Jira:</span>
+          <button
+            type="button"
+            className={`cmp-chip${selected.length === 0 ? ' active' : ''}`}
+            onClick={() => setSelected([])}
+          >
+            Todos <em>{projects.length}</em>
+          </button>
+          {statusOptions.map(([st, n]) => (
+            <button
+              key={st}
+              type="button"
+              className={`cmp-chip${selected.includes(st) ? ' active' : ''}`}
+              aria-pressed={selected.includes(st)}
+              onClick={() => toggleStatus(st)}
+            >
+              {st} <em>{n}</em>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="cmp-card">
         <table className="cmp-table">
           <thead>
