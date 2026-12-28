@@ -989,6 +989,83 @@ function formatJiraRange(start?: string, end?: string) {
   if (a && b) return `${a} – ${b}`
   return a || b || '—'
 }
+// Convierte "aaaa-mm-dd" (o con hora) en Date local, sin desfase de zona horaria.
+function jiraDateToDate(value?: string): Date | null {
+  const m = (value ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
+}
+// Arma un proyecto "de Jira" para el roadmap: nombre y etapas salen de Jira.
+function toJiraRoadmapProject(p: Project): Project {
+  const j = p.jira
+  const range = (key: PhaseKey, a?: string, b?: string): Phase | null => {
+    const x = jiraDateToDate(a), y = jiraDateToDate(b)
+    if (!x && !y) return null
+    const s0 = x ?? y!, e0 = y ?? x!
+    const [start, end] = s0 <= e0 ? [s0, e0] : [e0, s0]
+    return { key, label: PHASE_LABELS[key], start, end, isRange: start.getTime() !== end.getTime() }
+  }
+  const papDate = jiraDateToDate(p.papJira)
+  const pap: Phase | null = papDate
+    ? { key: 'pap', label: PHASE_LABELS.pap, start: papDate, end: papDate, isRange: false }
+    : null
+  const phases = [
+    range('refinamiento', j?.refStart, j?.refEnd),
+    range('desarrollo', j?.devStart, j?.devEnd),
+    range('testing', j?.certStart, j?.certEnd),
+    pap
+  ].filter((x): x is Phase => !!x)
+  const times = phases.flatMap(ph => [ph.start.getTime(), ph.end.getTime()]).sort((a, b) => a - b)
+  return {
+    ...p,
+    name: j?.summary || p.name,
+    comment: '',
+    rollbacks: [],
+    phases,
+    start: times.length ? new Date(times[0]) : null,
+    end: times.length ? new Date(times[times.length - 1]) : null,
+    pap: papDate
+  }
+}
+// Roadmap (Gantt) con las fechas de Jira. Misma estructura que la pestaña Roadmap.
+function JiraRoadmap({ projects, monthWidth }: { projects: Project[]; monthWidth: number }) {
+  const items = useMemo(() => projects.map(toJiraRoadmapProject), [projects])
+  const today = new Date()
+  const todayRaw = (today.getFullYear() - CURRENT_YEAR) * 12 + (today.getMonth() - FIRST_MONTH) + (today.getDate() - 1) / 31
+  const todayInRange = todayRaw >= 0 && todayRaw <= MONTH_COUNT
+  const todayPct = (todayRaw / MONTH_COUNT) * 100
+  return (
+    <main className="roadmap-card jira-board" style={{ '--month-w': `${monthWidth}px`, '--months': MONTH_COUNT } as React.CSSProperties}>
+      <div className="roadmap-scroll">
+        <div className="roadmap-inner">
+          <div className="grid header-row">
+            <div>Proyecto</div><div>Aplicación</div>
+            <div className="timeline-head"><div className="year" style={{ gridTemplateColumns: `repeat(${MONTH_COUNT}, 1fr)` }}>{[...new Set(MONTH_YEARS)].map(y => <span key={y} style={{ gridColumn: `span ${MONTH_YEARS.filter(v => v === y).length}` }}>{y}</span>)}</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
+            <div>Estado</div><div>Estado Jira</div><div>Responsable</div><div>Componentes</div>
+          </div>
+          {todayInRange && items.length > 0 && (
+            <div
+              className="today-line"
+              style={{ left: `calc(var(--left1) + var(--left2) + var(--timeline-w) * ${todayPct / 100})` } as React.CSSProperties}
+              title={`Hoy: ${formatDate(today)}`}
+            >
+              <span className="today-label">Hoy</span>
+            </div>
+          )}
+          {items.length
+            ? items.map(p => <RoadmapRow key={p.key} p={p} statusIcon="" onComment={() => {}} />)
+            : <div className="empty">No hay proyectos que coincidan con los filtros.</div>}
+        </div>
+      </div>
+      <div className="legend">
+        <strong>ETAPAS (JIRA)</strong>
+        <span className="legend-item"><i className="seg phase-refinamiento" /> Refinamiento</span>
+        <span className="legend-item"><i className="seg phase-desarrollo" /> Desarrollo</span>
+        <span className="legend-item"><i className="seg phase-testing" /> Certificación</span>
+        <span className="legend-item"><i className="seg phase-pap" /> PaP</span>
+      </div>
+    </main>
+  )
+}
 // Vista aparte: compara lo que dice el Excel contra lo que declara Jira.
 // Usa los mismos proyectos que el roadmap; los datos de Jira se llenan con el
 // botón "Sincronizar con Jira" del encabezado.
@@ -1000,6 +1077,9 @@ function ComparisonView({ projects, fileName, updatedAt }: {
   const [query, setQuery] = useState('')
   // Estados de Jira seleccionados como filtro (vacío = todos).
   const [selected, setSelected] = useState<string[]>([])
+  // Vista dentro de la pestaña: tabla de seguimiento o roadmap (Gantt) con fechas de Jira.
+  const [view, setView] = useState<'tabla' | 'roadmap'>('tabla')
+  const [monthWidth, setMonthWidth] = useState(200)
   // Estados distintos que trajo Jira, con su cantidad de proyectos.
   const statusOptions = useMemo(() => {
     const counts = new Map<string, number>()
@@ -1046,6 +1126,19 @@ function ComparisonView({ projects, fileName, updatedAt }: {
             {query && <button type="button" className="clear" onClick={() => setQuery('')} aria-label="Limpiar búsqueda">×</button>}
           </div>
         </label>
+        {view === 'roadmap' && (
+          <div className="control zoom">
+            <span>Zoom del timeline</span>
+            <div className="zoom-buttons">
+              <button onClick={() => setMonthWidth(w => Math.max(120, w - 60))} disabled={monthWidth <= 120} aria-label="Alejar">−</button>
+              <button onClick={() => setMonthWidth(w => Math.min(420, w + 60))} disabled={monthWidth >= 420} aria-label="Acercar">+</button>
+            </div>
+          </div>
+        )}
+        <div className="view-toggle" role="group" aria-label="Vista">
+          <button type="button" className={view === 'tabla' ? 'active' : ''} aria-pressed={view === 'tabla'} onClick={() => setView('tabla')}>Tabla</button>
+          <button type="button" className={view === 'roadmap' ? 'active' : ''} aria-pressed={view === 'roadmap'} onClick={() => setView('roadmap')}>Roadmap</button>
+        </div>
         <div className="count">{rows.length} de {projects.length}</div>
       </div>
 
@@ -1078,6 +1171,7 @@ function ComparisonView({ projects, fileName, updatedAt }: {
           ))}
         </div>
       )}
+      {view === 'roadmap' ? <JiraRoadmap projects={rows} monthWidth={monthWidth} /> : (
       <div className="cmp-card">
         <table className="cmp-table">
           <thead>
@@ -1121,6 +1215,7 @@ function ComparisonView({ projects, fileName, updatedAt }: {
           </tbody>
         </table>
       </div>
+      )}
     </section>
   )
 }
@@ -1238,7 +1333,7 @@ function RoadmapRow({ p, statusIcon, onComment }: { p: Project, statusIcon:strin
       })}
     </div>
     <div className={`status ${p.status}`} title={p.statusLabel}><i>{statusIcon}</i><span>{p.statusLabel}</span></div>
-    <div className="status-jira">{p.statusJira || '—'}</div>
+    <div className={`status-jira${isAlertStatus(p.statusJira) ? ' alert' : ''}`}>{p.statusJira || '—'}</div>
     <div className="responsible">{p.responsible}</div>
     <div className="components">{p.components}</div>
   </div>

@@ -308,3 +308,14 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 .cmp-chip.alert em{background:#f9dca0;color:#7a3a00}
 .cmp-chip.alert.active{background:#e08a00;border-color:#e08a00;color:#fff}
 .cmp-chip.alert.active em{background:#ffffff40;color:#fff}
+
+.view-toggle{display:inline-flex;border:1px solid #b9c7dc;border-radius:7px;overflow:hidden;margin-left:auto}
+.view-toggle button{border:0;background:#fff;color:#2a3b57;font:inherit;font-size:13px;font-weight:700;padding:7px 16px;cursor:pointer}
+.view-toggle button+button{border-left:1px solid #b9c7dc}
+.view-toggle button.active{background:#0052cc;color:#fff}
+/* Roadmap de Jira: sin las columnas Estado (Excel) ni Componentes. */
+.jira-board{--r1:0px;--r3:0px}
+.jira-board .grid{grid-template-columns:var(--left1) var(--left2) var(--timeline-w) var(--rjira) var(--r2)}
+.jira-board .grid>div:nth-child(4),.jira-board .grid>div:nth-child(7){display:none}
+.jira-board .grid>div:nth-child(6){border-right:0}
+.jira-board .status-jira.alert{color:#9a4a00;background:#fff0d1;font-weight:700}
