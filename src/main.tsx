@@ -1351,8 +1351,7 @@ function RoadmapRow({ p, statusIcon, onComment }: { p: Project, statusIcon:strin
 
   // Modificadores visuales de fila: cancelado se atenúa a gris; por aprobar se
   // atenúa parcialmente para señalar que no puede avanzar.
-  const rowMod = (p.status === 'cancelado' ? ' row-cancelado'
-    : p.status === 'por-aprobar' ? ' row-por-aprobar' : '') + (p.jiraFill ? ' row-jira' : '')
+  const rowMod = (p.status === 'cancelado' ? ' row-cancelado' : '') + (p.jiraFill ? ' row-jira' : '')
 
   return <div className={`grid data-row${rowMod}`}>
     <div className="project-cell">
