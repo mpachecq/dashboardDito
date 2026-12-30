@@ -320,5 +320,7 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 .jira-board .grid>div:nth-child(6){border-right:0}
 .jira-board .status-jira.alert{color:#9a4a00;background:#fff0d1;font-weight:700}
 
-/* Flag: datos del proyecto completados desde Jira porque el Excel no los tiene. */
-.jira-flag{display:inline-block;align-self:flex-start;margin-top:3px;background:#0052cc;color:#fff;font-size:9px;font-weight:700;letter-spacing:.4px;padding:1px 6px;border-radius:4px;cursor:help}
+/* Datos completados desde Jira porque el Excel no los tiene: fila en naranja claro
+   y una etiqueta discreta. */
+.jira-flag{display:block;align-self:flex-start;margin-top:3px;color:#a86a1a;font-size:10px;font-style:italic;cursor:help}
+.data-row.row-jira,.data-row.row-jira .project-cell,.data-row.row-jira .app-cell{background:#fff3e2}
