@@ -92,7 +92,7 @@ const DEFAULT_SCROLL_MONTH = 10
 const HEADER_ALIASES: Record<string, string[]> = {
   id: ['proyecto', 'id', 'codigo', 'código', 'project id', 'project'],
   name: ['titulo', 'título', 'nombre', 'project name', 'descripcion', 'descripción'],
-  application: ['aplicacion', 'aplicación', 'canal', 'application'],
+  application: ['aplicacion', 'aplicación', 'stack', 'canal', 'application'],
   status: ['estado', 'status'],
   statusJira: ['estado_jira', 'estado jira', 'estadojira', 'jira'],
   responsible: ['responsable', 'owner', 'líder', 'lider'],
@@ -865,7 +865,7 @@ function App() {
           </label>
         )}
         <label className="control">
-          <span>Aplicación</span>
+          <span>Stack</span>
           <select value={appFilter} onChange={e => setAppFilter(e.target.value)}>
             <option value={ALL_APPS}>Todas</option>
             {applications.map(a => <option key={a} value={a}>{a}</option>)}
@@ -957,7 +957,7 @@ function App() {
         <div className="roadmap-scroll" ref={scrollRef}>
           <div className="roadmap-inner">
             <div className="grid header-row">
-              <div>Proyecto</div><div>Aplicación</div><div className="timeline-head"><div className="year" style={{ gridTemplateColumns: `repeat(${MONTH_COUNT}, 1fr)` }}>{[...new Set(MONTH_YEARS)].map(y => <span key={y} style={{ gridColumn: `span ${MONTH_YEARS.filter(v => v === y).length}` }}>{y}</span>)}</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
+              <div>Proyecto</div><div>Stack</div><div className="timeline-head"><div className="year" style={{ gridTemplateColumns: `repeat(${MONTH_COUNT}, 1fr)` }}>{[...new Set(MONTH_YEARS)].map(y => <span key={y} style={{ gridColumn: `span ${MONTH_YEARS.filter(v => v === y).length}` }}>{y}</span>)}</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
               <div>Estado</div><div>Estado Jira</div><div>Responsable</div><div>Componentes</div>
             </div>
 
@@ -1100,7 +1100,7 @@ function JiraRoadmap({ projects, monthWidth }: { projects: Project[]; monthWidth
       <div className="roadmap-scroll">
         <div className="roadmap-inner">
           <div className="grid header-row">
-            <div>Proyecto</div><div>Aplicación</div>
+            <div>Proyecto</div><div>Stack</div>
             <div className="timeline-head"><div className="year" style={{ gridTemplateColumns: `repeat(${MONTH_COUNT}, 1fr)` }}>{[...new Set(MONTH_YEARS)].map(y => <span key={y} style={{ gridColumn: `span ${MONTH_YEARS.filter(v => v === y).length}` }}>{y}</span>)}</div><div className="months">{MONTHS.map(m => <span key={m}>{m}</span>)}</div></div>
             <div>Estado</div><div>Estado Jira</div><div>Responsable</div><div>Componentes</div>
           </div>
