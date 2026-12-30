@@ -319,3 +319,6 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#1838
 .jira-board .grid>div:nth-child(4),.jira-board .grid>div:nth-child(7){display:none}
 .jira-board .grid>div:nth-child(6){border-right:0}
 .jira-board .status-jira.alert{color:#9a4a00;background:#fff0d1;font-weight:700}
+
+/* Flag: datos del proyecto completados desde Jira porque el Excel no los tiene. */
+.jira-flag{display:inline-block;align-self:flex-start;margin-top:3px;background:#0052cc;color:#fff;font-size:9px;font-weight:700;letter-spacing:.4px;padding:1px 6px;border-radius:4px;cursor:help}

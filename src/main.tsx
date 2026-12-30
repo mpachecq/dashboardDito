@@ -54,6 +54,9 @@ type Project = {
   statusJira: string
   papJira: string   // fecha de PaP declarada en Jira (customfield_15056), texto crudo
   jira: JiraDetail | null  // datos extra traídos de Jira (nombre y fechas por fase)
+  platform: string  // columna APP del Excel (Dito, Pacifyc, ...), vacío si no hay
+  noName: boolean   // true si el Excel no traía nombre para el proyecto
+  jiraFill?: 'fechas' | 'nombre' | 'ambos'  // qué datos se completaron desde Jira (solo Roadmap)
   stage: string
   responsible: string
   devTeam: string
@@ -89,7 +92,7 @@ const DEFAULT_SCROLL_MONTH = 10
 const HEADER_ALIASES: Record<string, string[]> = {
   id: ['proyecto', 'id', 'codigo', 'código', 'project id', 'project'],
   name: ['titulo', 'título', 'nombre', 'project name', 'descripcion', 'descripción'],
-  application: ['aplicacion', 'aplicación', 'app', 'canal', 'application'],
+  application: ['aplicacion', 'aplicación', 'canal', 'application'],
   status: ['estado', 'status'],
   statusJira: ['estado_jira', 'estado jira', 'estadojira', 'jira'],
   responsible: ['responsable', 'owner', 'líder', 'lider'],
@@ -302,6 +305,8 @@ function excelToProjects(rows: RawRow[]): Project[] {
     Object.entries(HEADER_ALIASES).map(([key, aliases]) => [key, findColumn(headers, aliases)])
   ) as Record<string, string | undefined>
 
+  // Columna APP (Dito, Pacifyc...): solo coincidencia exacta del encabezado.
+  const platformCol = headers.find(h => normalize(h) === 'app')
   return rows
     .filter(row => text(row, cols.id) || text(row, cols.name))
     .map((row, index) => {
@@ -367,6 +372,8 @@ function excelToProjects(rows: RawRow[]): Project[] {
         statusJira: optionalText(row, cols.statusJira),
         papJira: '',
         jira: null,
+        platform: platformCol ? text(row, platformCol) : '',
+        noName: !text(row, cols.name),
         stage: statusRaw || STATUS_LABELS[status],
         responsible: text(row, cols.responsible, '—'),
         devTeam: optionalText(row, cols.devTeam),
@@ -417,7 +424,7 @@ function sampleProjects(): Project[] {
     const dates = phases.flatMap(ph => [ph.start, ph.end]).sort((a, b) => a.getTime() - b.getTime())
     return {
       key: id, id, childId: '', name, application, status, statusLabel: STATUS_LABELS[status],
-      statusJira: '', papJira: '', jira: null, stage: STATUS_LABELS[status], responsible, devTeam, components: '—', direction,
+      statusJira: '', papJira: '', jira: null, platform: 'Dito', noName: false, stage: STATUS_LABELS[status], responsible, devTeam, components: '—', direction,
       comment: id === 'PROI-392' ? 'Dependencia con OCP, servicio Document' : '',
       start: dates[0] ?? null, end: dates[dates.length - 1] ?? null,
       pap: pap ? d(pap.split('|')[0]) : null, rollbacks: [], phases
@@ -445,6 +452,7 @@ function timelinePosition(date: Date): number {
 type Tab = 'roadmap' | 'comparacion'
 type SortMode = 'none' | 'pap-asc' | 'pap-desc'
 const ALL_APPS = '__all__'
+const ALL_PLATFORMS = '__all_platforms__'
 const ALL_RESP = '__all_resp__'
 const ALL_DIR = '__all_dir__'
 
@@ -481,6 +489,7 @@ function App() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null) // última actualización del Excel
   const [error, setError] = useState('')
   const [appFilter, setAppFilter] = useState<string>(ALL_APPS)
+  const [platformFilter, setPlatformFilter] = useState<string>(ALL_PLATFORMS) // filtro por columna APP
   const [responsibleFilter, setResponsibleFilter] = useState<string>(ALL_RESP)
   const [directionFilter, setDirectionFilter] = useState<string>(ALL_DIR)
   // Filtro de estado multi-selección: conjunto de estados activos (vacío = todos).
@@ -521,19 +530,32 @@ function App() {
     [projects]
   )
 
+  // Valores únicos de la columna APP (Dito, Pacifyc...) para el selector.
+  const platforms = useMemo(
+    () => Array.from(new Set(projects.map(p => p.platform).filter(Boolean))).sort(),
+    [projects]
+  )
+  // Proyectos filtrados por APP (se usa en ambas pestañas).
+  const platformProjects = useMemo(
+    () => platformFilter === ALL_PLATFORMS ? projects : projects.filter(p => p.platform === platformFilter),
+    [projects, platformFilter]
+  )
+  // Para el Roadmap: los proyectos sin fechas (o sin nombre) en el Excel se
+  // completan con los datos de Jira y se marcan con jiraFill.
+  const roadmapProjects = useMemo(() => platformProjects.map(fillFromJira), [platformProjects])
   // Proyectos filtrados por aplicación, responsable, dirección y búsqueda
   // (código padre/hijo o nombre). NO incluye los filtros de estado ni dirección,
   // porque esos se muestran como botones-tarjeta con conteo y no deben filtrarse
   // a sí mismos.
   const baseList = useMemo(() => {
     const q = normalize(query.trim())
-    return projects.filter(p => {
+    return roadmapProjects.filter(p => {
       if (appFilter !== ALL_APPS && p.application !== appFilter) return false
       if (responsibleFilter !== ALL_RESP && p.responsible !== responsibleFilter) return false
       if (q && !normalize(`${p.id} ${p.childId} ${p.name}`).includes(q)) return false
       return true
     })
-  }, [projects, appFilter, responsibleFilter, query])
+  }, [roadmapProjects, appFilter, responsibleFilter, query])
 
   // Proyectos visibles: base + filtro de estado + filtro de dirección + orden.
   const visibleProjects = useMemo(() => {
@@ -554,9 +576,10 @@ function App() {
     return list
   }, [baseList, statusSel, directionFilter, sortMode])
 
-  const isDirty = appFilter !== ALL_APPS || responsibleFilter !== ALL_RESP || directionFilter !== ALL_DIR || statusSel.size > 0 || query.trim() !== '' || sortMode !== 'none' || monthWidth !== 200
+  const isDirty = appFilter !== ALL_APPS || platformFilter !== ALL_PLATFORMS || responsibleFilter !== ALL_RESP || directionFilter !== ALL_DIR || statusSel.size > 0 || query.trim() !== '' || sortMode !== 'none' || monthWidth !== 200
   function resetView() {
     setAppFilter(ALL_APPS)
+    setPlatformFilter(ALL_PLATFORMS)
     setResponsibleFilter(ALL_RESP)
     setDirectionFilter(ALL_DIR)
     setStatusSel(new Set())
@@ -796,7 +819,15 @@ function App() {
       {jiraMsg && <div className="jira-msg">{jiraMsg}</div>}
 
       {tab === 'comparacion' && (
-        <ComparisonView projects={projects} fileName={fileName} updatedAt={updatedAt} />
+        <ComparisonView
+          projects={platformProjects}
+          totalCount={projects.length}
+          platforms={platforms}
+          platformFilter={platformFilter}
+          onPlatformChange={setPlatformFilter}
+          fileName={fileName}
+          updatedAt={updatedAt}
+        />
       )}
 
       {tab === 'roadmap' && (<>
@@ -824,6 +855,15 @@ function App() {
           </div>
         </label>
 
+        {platforms.length > 0 && (
+          <label className="control">
+            <span>APP</span>
+            <select value={platformFilter} onChange={e => setPlatformFilter(e.target.value)}>
+              <option value={ALL_PLATFORMS}>Todas</option>
+              {platforms.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+        )}
         <label className="control">
           <span>Aplicación</span>
           <select value={appFilter} onChange={e => setAppFilter(e.target.value)}>
@@ -1026,6 +1066,28 @@ function toJiraRoadmapProject(p: Project): Project {
     pap: papDate
   }
 }
+// Completa un proyecto del Excel con datos de Jira cuando le faltan: si no tiene
+// ninguna fecha usa las de Jira, y si no tiene nombre usa el resumen de Jira.
+// Marca jiraFill para mostrar el flag en el Roadmap. Sin datos de Jira (sin
+// sincronizar o no encontrado) devuelve el proyecto sin cambios.
+function fillFromJira(p: Project): Project {
+  if (!p.jira) return p
+  const needDates = p.phases.length === 0
+  const needName = p.noName && !!p.jira.summary
+  if (!needDates && !needName) return p
+  const jp = toJiraRoadmapProject(p)
+  const useDates = needDates && jp.phases.length > 0
+  if (!useDates && !needName) return p
+  return {
+    ...p,
+    name: needName ? p.jira.summary : p.name,
+    phases: useDates ? jp.phases : p.phases,
+    start: useDates ? jp.start : p.start,
+    end: useDates ? jp.end : p.end,
+    pap: useDates ? jp.pap : p.pap,
+    jiraFill: useDates && needName ? 'ambos' : useDates ? 'fechas' : 'nombre'
+  }
+}
 // Roadmap (Gantt) con las fechas de Jira. Misma estructura que la pestaña Roadmap.
 function JiraRoadmap({ projects, monthWidth }: { projects: Project[]; monthWidth: number }) {
   const items = useMemo(() => projects.map(toJiraRoadmapProject), [projects])
@@ -1069,8 +1131,12 @@ function JiraRoadmap({ projects, monthWidth }: { projects: Project[]; monthWidth
 // Vista aparte: compara lo que dice el Excel contra lo que declara Jira.
 // Usa los mismos proyectos que el roadmap; los datos de Jira se llenan con el
 // botón "Sincronizar con Jira" del encabezado.
-function ComparisonView({ projects, fileName, updatedAt }: {
+function ComparisonView({ projects, totalCount, platforms, platformFilter, onPlatformChange, fileName, updatedAt }: {
   projects: Project[]
+  totalCount: number
+  platforms: string[]
+  platformFilter: string
+  onPlatformChange: (v: string) => void
   fileName: string
   updatedAt: Date | null
 }) {
@@ -1126,6 +1192,15 @@ function ComparisonView({ projects, fileName, updatedAt }: {
             {query && <button type="button" className="clear" onClick={() => setQuery('')} aria-label="Limpiar búsqueda">×</button>}
           </div>
         </label>
+        {platforms.length > 0 && (
+          <label className="control">
+            <span>APP</span>
+            <select value={platformFilter} onChange={e => onPlatformChange(e.target.value)}>
+              <option value={ALL_PLATFORMS}>Todas</option>
+              {platforms.map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+        )}
         {view === 'roadmap' && (
           <div className="control zoom">
             <span>Zoom del timeline</span>
@@ -1139,7 +1214,7 @@ function ComparisonView({ projects, fileName, updatedAt }: {
           <button type="button" className={view === 'tabla' ? 'active' : ''} aria-pressed={view === 'tabla'} onClick={() => setView('tabla')}>Tabla</button>
           <button type="button" className={view === 'roadmap' ? 'active' : ''} aria-pressed={view === 'roadmap'} onClick={() => setView('roadmap')}>Roadmap</button>
         </div>
-        <div className="count">{rows.length} de {projects.length}</div>
+        <div className="count">{rows.length} de {totalCount}</div>
       </div>
 
       {!synced && (
@@ -1284,6 +1359,16 @@ function RoadmapRow({ p, statusIcon, onComment }: { p: Project, statusIcon:strin
       <div className="project-ids">
         <b>{p.id}</b>
         {p.childId && <b className="child-id">{p.childId}</b>}
+        {p.jiraFill && (
+          <span
+            className="jira-flag"
+            title={p.jiraFill === 'fechas' ? 'Las fechas salieron de Jira (el Excel no tiene fechas).'
+              : p.jiraFill === 'nombre' ? 'El nombre salió de Jira (el Excel no tiene nombre).'
+              : 'El nombre y las fechas salieron de Jira (el Excel no tiene esos datos).'}
+          >
+            JIRA
+          </span>
+        )}
         {p.comment && (
           <button
             type="button"
